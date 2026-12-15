@@ -40,12 +40,14 @@ export default function TugasTab({ userId }) {
   async function loadSubmissions(assignmentId) {
     if (submissions[assignmentId]) return
     setLoadingSubs(p => ({ ...p, [assignmentId]: true }))
-    const { data } = await supabase.from('submissions')
-      .select('*, student:profiles(full_name, nim, avatar_url)')
+    // submissions punya dua relasi ke profiles (student_id dan graded_by): relasinya harus disebut.
+    const { data, error } = await supabase.from('submissions')
+      .select('*, student:profiles!student_id(full_name, nim, avatar_url)')
       .eq('assignment_id', assignmentId)
       .in('status', ['submitted','graded','late'])
       .order('submitted_at')
-    setSubmissions(p => ({ ...p, [assignmentId]: data || [] }))
+    if (error) { console.error(error); toast.error('Daftar pengumpulan gagal dimuat') }
+    else setSubmissions(p => ({ ...p, [assignmentId]: data || [] }))
     setLoadingSubs(p => ({ ...p, [assignmentId]: false }))
   }
 

@@ -6,15 +6,18 @@ import Sk from '@/components/ui/Skeleton'
 import { useKursusDiampu, useDataKursus } from './useDataKursus'
 import { materiPunyaIsi } from '@/lib/materiBelajar'
 import TinjauProgres from './TinjauProgres'
+import { muatRekapNilai } from '@/lib/nilaiAkhir'
 
 // Semua data yang dibutuhkan untuk menilai kelayakan sertifikat peserta satu kursus.
 async function muatDataKelas(cid) {
   try {
-    const [enrRes, matRes, assignRes, examRes] = await Promise.all([
+    const [enrRes, matRes, assignRes, examRes, sertRes, rekap] = await Promise.all([
       supabase.from('enrollments').select('*, student:profiles!student_id(id, full_name, nim, avatar_url)').eq('course_id', cid).eq('status', 'approved'),
       supabase.from('materials').select('*').eq('course_id', cid),
       supabase.from('assignments').select('*').eq('course_id', cid),
-      supabase.from('exams').select('*').eq('course_id', cid).eq('is_published', true)
+      supabase.from('exams').select('*').eq('course_id', cid).eq('is_published', true),
+      supabase.from('certificates').select('student_id, score').eq('course_id', cid).is('revoked_at', null),
+      muatRekapNilai(cid),
     ])
 
     const assigns = assignRes.data || []
@@ -36,6 +39,8 @@ async function muatDataKelas(cid) {
       submissions: subRes.data || [],
       exams: exms,
       examAnswers: exAnsRes.data || [],
+      rekap,
+      nilaiSertifikat: Object.fromEntries((sertRes.data || []).map(c => [c.student_id, c.score])),
     }
   } catch (err) {
     toast.error('Gagal memuat data kelas')
@@ -52,7 +57,7 @@ export default function SertifikatTab({ userId }) {
   const { courses, courseId: selectedCourse, setCourseId: setSelectedCourse, siap } = useKursusDiampu(userId)
   const kelas = useDataKursus(selectedCourse, muatDataKelas)
   const loading = !siap || kelas.loading
-  const { enrollments = [], materials: semuaMateri = [], progress = [], assignments = [], submissions = [], exams = [], examAnswers = [] } = kelas.data || {}
+  const { enrollments = [], materials: semuaMateri = [], progress = [], assignments = [], submissions = [], exams = [], examAnswers = [], rekap = {}, nilaiSertifikat = {} } = kelas.data || {}
   // Hanya materi yang dipelajari peserta (sama dengan ruang belajar & syarat sertifikat di server);
   // pertemuan UTS/UAS dinilai lewat bagian Evaluasi.
   const materials = semuaMateri.filter(materiPunyaIsi)
@@ -133,10 +138,25 @@ export default function SertifikatTab({ userId }) {
       loadClassData(selectedCourse)
     } catch(err) {
       console.error(err)
-      toast.error('Gagal memproses validasi sertifikat', { id: toastId })
+      // 22023 = penolakan server dengan alasan yang bisa dibaca (syarat belum lengkap).
+      toast.error(err.code === '22023' ? err.message : 'Gagal memproses validasi sertifikat', { id: toastId, duration: 7000 })
     } finally {
       setSavingCert(false)
     }
+  }
+
+  async function perbaruiNilai(enroll) {
+    setSavingCert(true)
+    const toastId = toast.loading('Memperbarui nilai sertifikat...')
+    const { data, error } = await supabase.rpc('perbarui_nilai_sertifikat', { p_enrollment: enroll.id })
+    setSavingCert(false)
+    if (error) {
+      console.error(error)
+      toast.error(error.code === '22023' ? error.message : 'Gagal memperbarui nilai sertifikat', { id: toastId, duration: 7000 })
+      return
+    }
+    toast.success(`Nilai di sertifikat sekarang ${Number(data).toLocaleString('id-ID')}`, { id: toastId })
+    loadClassData(selectedCourse)
   }
 
   if (loading && courses.length === 0) return <div><Sk.PageHeader/><Sk.Table rows={5} cols={5}/></div>
@@ -271,6 +291,9 @@ export default function SertifikatTab({ userId }) {
           certNotes={certNotes}
           setCertNotes={setCertNotes}
           onValidasi={(status) => validateCertificate(activeStudent, status)}
+          onPerbaruiNilai={() => perbaruiNilai(activeStudent)}
+          rekap={rekap[activeStudent.student_id]}
+          nilaiSertifikat={nilaiSertifikat[activeStudent.student_id]}
           savingCert={savingCert}
           onTutup={() => { setActiveStudent(null); setCertNotes('') }}
         />

@@ -34,7 +34,7 @@ export default function ForumDetail() {
     if (f?.course_id) {
       const { data: enrollments } = await supabase
         .from('enrollments')
-        .select('student:profiles(id, full_name)')
+        .select('student:profiles!student_id(id, full_name)')
         .eq('course_id', f.course_id)
       const students = enrollments?.map(e => e.student).filter(Boolean) || []
       setEnrolledStudents(students)

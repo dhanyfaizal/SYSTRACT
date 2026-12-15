@@ -45,16 +45,36 @@ export async function unduhSertifikatPdf(container, namaFile) {
   pdf.save(namaFile)
 }
 
+/** Judul materi yang diakhiri titik digabung server dengan ", ", sehingga tercetak "failure)., Metodologi". */
+export function rapikanTopik(topik) {
+  return String(topik ?? '').replace(/([.;:!?]),\s+/g, '$1 ')
+}
+
+/** Ukuran tabel rincian dari yang paling lega; dipakai ukuran pertama yang muat satu halaman. */
+export const UKURAN_RINCIAN = [
+  { topik: 12.5, pad: 11, judul: 13.5 },
+  { topik: 11.5, pad: 9, judul: 13 },
+  { topik: 10.5, pad: 7, judul: 12 },
+  { topik: 10, pad: 5, judul: 11.5 },
+  { topik: 9.5, pad: 4, judul: 11 },
+  { topik: 9, pad: 3, judul: 10.5 },
+  // Cadangan terakhir: topik dibatasi agar baris berikutnya dan total jam tidak hilang.
+  { topik: 9, pad: 3, judul: 10.5, batasBaris: 4 },
+  { topik: 9, pad: 2, judul: 10, batasBaris: 2 },
+]
+
 /**
- * Ukuran huruf topik agar seluruh rincian muat satu halaman A4 tanpa memotong topik.
- * Nama kursus, peserta, nomor, dan tanggal sudah ada di halaman depan, jadi tidak diulang di sini.
+ * Pasang ukuran pertama yang muat pada `halaman` (lewat variabel CSS). Mengukur tinggi sebenarnya,
+ * bukan menaksir dari jumlah huruf. Mengembalikan nomor ukuran yang dipakai.
  */
-export function ukuranRincian(rincian = []) {
-  const baris = Array.isArray(rincian) ? rincian : []
-  const huruf = baris.reduce((n, b) => n + String(b?.topik || '').length, 0)
-  if (baris.length <= 6 && huruf <= 1400) return { topik: 12.5, pad: '11px 14px', judul: 13.5 }
-  if (baris.length <= 9 && huruf <= 2200) return { topik: 11.5, pad: '9px 14px', judul: 13 }
-  if (huruf <= 3200) return { topik: 10.5, pad: '7px 12px', judul: 12 }
-  // Sangat panjang: batasi 4 baris per topik agar halaman tidak tumpah.
-  return { topik: 9.5, pad: '6px 12px', judul: 11.5, batasBaris: 4 }
+export function paskanRincian(halaman) {
+  for (let i = 0; i < UKURAN_RINCIAN.length; i += 1) {
+    const u = UKURAN_RINCIAN[i]
+    halaman.style.setProperty('--r-topik', `${u.topik}px`)
+    halaman.style.setProperty('--r-pad', `${u.pad}px`)
+    halaman.style.setProperty('--r-judul', `${u.judul}px`)
+    halaman.style.setProperty('--r-baris', u.batasBaris ? String(u.batasBaris) : 'none')
+    if (halaman.scrollHeight <= halaman.clientHeight) return i
+  }
+  return UKURAN_RINCIAN.length - 1
 }

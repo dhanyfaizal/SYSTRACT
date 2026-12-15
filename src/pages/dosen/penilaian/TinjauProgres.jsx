@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import { X, CheckCircle2, Circle } from 'lucide-react'
 import { groupMaterialsIntoModules } from '@/lib/modules'
+import { BATAS_LULUS } from '@/lib/nilaiAkhir'
 
-const BATAS_LULUS = 70
+const angka = (v) => (v === null || v === undefined ? '—' : Number(v).toLocaleString('id-ID'))
 const STATUS = {
   validated: { teks: 'Sertifikat terbit', fg: '#047857', bg: '#d1fae5' },
   pending: { teks: 'Menunggu keputusan Anda', fg: '#92400e', bg: '#fef3c7' },
@@ -40,7 +41,7 @@ function Syarat({ ok, children }) {
 export default function TinjauProgres({
   siswa, materials, progress, exams, examAnswers, assignments, submissions,
   taskGrading, setTaskGrading, onSimpanNilai, onKembalikanTugas,
-  certNotes, setCertNotes, onValidasi, savingCert, onTutup,
+  certNotes, setCertNotes, onValidasi, onPerbaruiNilai, savingCert, onTutup, rekap, nilaiSertifikat,
 }) {
   const [tab, setTab] = useState('materi')
   const sid = siswa.student_id
@@ -61,7 +62,12 @@ export default function TinjauProgres({
 
   const syaratMateri = materials.length > 0 && materiSelesai === materials.length
   const syaratUjian = exams.length > 0 && ujianLulus === exams.length
-  const syaratTugas = terkirim === assignments.length
+  const syaratTugas = dinilai === assignments.length
+  // Alasan dari server; penerbitan tetap diperiksa ulang di sana.
+  const kurang = rekap?.kurang || []
+  const batasNilai = rekap?.batas_lulus ?? BATAS_LULUS
+  const terbit = siswa.certificate_status === 'validated'
+  const nilaiBeda = terbit && rekap?.nilai != null && Number(nilaiSertifikat ?? -1) !== Number(rekap.nilai)
 
   const tombolTab = (kunci, teks) => (
     <button
@@ -95,7 +101,8 @@ export default function TinjauProgres({
           <Kartu label="Materi" nilai={`${materiSelesai} / ${materials.length}`} persen={materials.length ? Math.round((materiSelesai / materials.length) * 100) : 0} />
           <Kartu label="Evaluasi" nilai={`${ujianLulus} / ${exams.length} lulus`} ket={exams.map((ex) => `${ex.title?.replace(/^Evaluasi\s*/i, '') || 'Ujian'} ${nilaiUjian(ex) ?? '–'}`).join(' · ') || 'Tidak ada evaluasi'} />
           <Kartu label="Tugas" nilai={`${dinilai} / ${assignments.length} dinilai`} ket={terkirim < assignments.length ? `${assignments.length - terkirim} belum dikirim` : 'Semua sudah dikirim'} />
-          <Kartu label="Sertifikat" nilai={siswa.certificate_status === 'validated' ? 'Terbit' : siswa.certificate_status === 'pending' ? 'Diajukan' : siswa.certificate_status === 'returned' ? 'Revisi' : 'Belum'} ket={status.teks} />
+          <Kartu label="Nilai akhir" nilai={angka(rekap?.nilai)} ket={`batas lulus ${angka(batasNilai)}`} />
+          <Kartu label="Sertifikat" nilai={terbit ? 'Terbit' : siswa.certificate_status === 'pending' ? 'Diajukan' : siswa.certificate_status === 'returned' ? 'Revisi' : 'Belum'} ket={status.teks} />
         </div>
 
         <div className="tinjau-badan" style={{ flex: 1, display: 'flex', gap: 16, padding: '0 22px 18px', minHeight: 0, flexWrap: 'wrap' }}>
@@ -193,15 +200,27 @@ export default function TinjauProgres({
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <Syarat ok={syaratMateri}>Semua materi selesai dibaca ({materiSelesai}/{materials.length})</Syarat>
               <Syarat ok={syaratUjian}>Evaluasi lulus (≥ {BATAS_LULUS}) · {ujianLulus}/{exams.length}</Syarat>
-              <Syarat ok={syaratTugas}>Semua tugas dikumpulkan ({terkirim}/{assignments.length}{dinilai < terkirim ? `, ${terkirim - dinilai} belum dinilai` : ''})</Syarat>
-              <Syarat ok={siswa.certificate_status === 'validated'}>{status.teks}</Syarat>
+              <Syarat ok={syaratTugas}>Semua tugas dinilai ({dinilai}/{assignments.length}{terkirim < assignments.length ? `, ${assignments.length - terkirim} belum dikirim` : ''})</Syarat>
+              <Syarat ok={(rekap?.nilai ?? 0) >= batasNilai}>Nilai akhir minimal {angka(batasNilai)} · {angka(rekap?.nilai)}</Syarat>
+              <Syarat ok={terbit}>{status.teks}</Syarat>
             </ul>
             <label htmlFor="catatan-sertifikat" style={{ fontSize: 12, fontWeight: 700, color: 'var(--gray-700)' }}>Catatan untuk peserta</label>
             <textarea id="catatan-sertifikat" rows={5} className="input" placeholder="Apresiasi kelulusan, atau instruksi revisi (wajib bila dikembalikan)…" style={{ fontSize: 13, resize: 'vertical' }} value={certNotes} onChange={(e) => setCertNotes(e.target.value)} />
             <div style={{ flex: 1 }} />
-            <button type="button" className="btn btn-primary" onClick={() => onValidasi('validated')} disabled={savingCert} style={{ background: '#059669', borderColor: '#059669', fontWeight: 700, gap: 6, justifyContent: 'center' }}>
+            {terbit && (
+              <div style={{ fontSize: 12, color: 'var(--gray-700)', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <span>Nilai tercetak di sertifikat: <strong>{angka(nilaiSertifikat)}</strong></span>
+                {nilaiBeda && (
+                  <button type="button" className="btn btn-secondary btn-sm" style={{ justifyContent: 'center' }} disabled={savingCert || kurang.length > 0} onClick={onPerbaruiNilai}>
+                    Perbarui nilai sertifikat menjadi {angka(rekap.nilai)}
+                  </button>
+                )}
+              </div>
+            )}
+            {kurang.length > 0 && <p id="alasan-sertifikat" style={{ margin: 0, fontSize: 12, color: '#b45309' }}>Belum bisa {terbit ? 'diperbarui' : 'diterbitkan'}: {kurang.join(', ')}.</p>}
+            {!terbit && <button type="button" className="btn btn-primary" aria-describedby={kurang.length ? 'alasan-sertifikat' : undefined} onClick={() => onValidasi('validated')} disabled={savingCert || kurang.length > 0} style={{ background: '#059669', borderColor: '#059669', fontWeight: 700, gap: 6, justifyContent: 'center' }}>
               <CheckCircle2 size={15} /> Setujui &amp; terbitkan sertifikat
-            </button>
+            </button>}
             <button type="button" className="btn btn-secondary" onClick={() => onValidasi('returned')} disabled={savingCert} style={{ color: '#b91c1c', borderColor: '#fecaca', fontWeight: 600, justifyContent: 'center' }}>
               Kembalikan untuk revisi
             </button>

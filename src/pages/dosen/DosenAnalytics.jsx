@@ -3,6 +3,8 @@ import { BarChart2, TrendingUp, Users, ClipboardList, CheckCircle2, AlertTriangl
 import { supabase } from '@/lib/supabase'
 import { useMuatData } from '@/hooks/useMuatData'
 import { useAuth } from '@/contexts/auth'
+import { materiPunyaIsi } from '@/lib/materiBelajar'
+import { BATAS_LULUS } from '@/lib/nilaiAkhir'
 import Sk from '@/components/ui/Skeleton'
 
 const GRADE_BANDS = [
@@ -65,9 +67,9 @@ async function muatAnalitik(courseId) {
     { data: enr }, { data: assignments }, { data: materials },
     { data: finalGrades }, { data: exams },
   ] = await Promise.all([
-    supabase.from('enrollments').select('student:profiles!student_id(id,full_name,nim)').eq('course_id', courseId),
+    supabase.from('enrollments').select('student:profiles!student_id(id,full_name,nim)').eq('course_id', courseId).eq('status', 'approved'),
     supabase.from('assignments').select('id,title,due_date,max_score').eq('course_id', courseId).order('due_date'),
-    supabase.from('materials').select('id,title,week_number').eq('course_id', courseId).order('week_number'),
+    supabase.from('materials').select('id,title,week_number,attachments,webview_link,webslide_content').eq('course_id', courseId).order('week_number'),
     supabase.from('final_grades').select('*').eq('course_id', courseId),
     supabase.from('exams').select('id,title,type').eq('course_id', courseId),
   ])
@@ -84,13 +86,18 @@ async function muatAnalitik(courseId) {
       ? supabase.from('exam_answers').select('student_id,exam_id,score,submitted_at').in('exam_id', examIds)
       : Promise.resolve({ data:[] }),
   ])
+  // Hanya peserta yang disetujui dan materi yang berisi (tanpa pengganti UTS/UAS), sama dengan Nilai Akhir.
+  const idPeserta = new Set(students.map(s => s.id))
+  const punyaPeserta = r => idPeserta.has(r.student_id)
+  const materiBerisi = (materials||[]).filter(materiPunyaIsi).map(({ id, title, week_number }) => ({ id, title, week_number }))
+  const idMateri = new Set(materiBerisi.map(m => m.id))
   return {
     students,
     assignments: assignments||[],
-    submissions: subs||[],
-    finalGrades: finalGrades||[],
-    materials: materials||[],
-    progress: progress||[],
+    submissions: (subs||[]).filter(punyaPeserta),
+    finalGrades: (finalGrades||[]).filter(punyaPeserta),
+    materials: materiBerisi,
+    progress: (progress||[]).filter(p => punyaPeserta(p) && idMateri.has(p.material_id)),
     exams: exams||[],
     examAnswers: examAns||[]
   }
@@ -180,8 +187,8 @@ export default function DosenAnalytics() {
   const avgFinal = finalGrades.length
     ? finalGrades.reduce((s,g)=>s+(g.final_score||0),0)/finalGrades.length : 0
 
-  // At-risk: score < 55 or progressPct < 50
-  const atRisk = studentRanking.filter(s => s.score < 55 || s.progressPct < 50)
+  // At-risk: score < batas lulus or progressPct < 50
+  const atRisk = studentRanking.filter(s => s.score < BATAS_LULUS || s.progressPct < 50)
 
   if (loading) return (
     <div>
@@ -220,7 +227,7 @@ export default function DosenAnalytics() {
           { icon:ClipboardList, label:'Submission Rate',   value:`${submissionRate.toFixed(1)}%`, color:'#d97706', bg:'#fef3c7' },
           { icon:CheckCircle2,  label:'Rata-rata Progres Belajar', value:`${avgProgress.toFixed(1)}%`, color:'#16a34a', bg:'#dcfce7' },
           { icon:Award,         label:'Rata-rata Nilai Akhir', value: finalGrades.length ? avgFinal.toFixed(1) : '—', color:'#7c3aed', bg:'#ede9fe' },
-          { icon:AlertTriangle, label:'At-Risk (<55/50%)', value:atRisk.length,               color:'#dc2626', bg:'#fee2e2' },
+          { icon:AlertTriangle, label:`Perlu perhatian (nilai <${BATAS_LULUS} / progres <50%)`, value:atRisk.length,               color:'#dc2626', bg:'#fee2e2' },
         ].map(k=>(
           <div key={k.label} className="stat-card">
             <div className="stat-card-icon" style={{ background:k.bg }}><k.icon size={16} color={k.color}/></div>
@@ -276,7 +283,7 @@ export default function DosenAnalytics() {
           ) : (
             <div style={{ padding:'8px 20px 16px' }}>
               <BarChart
-                data={materialStats.map((m, idx)=>({ label:`M${idx+1}`, value:m.completed, color: m.pct>=75?'#16a34a':m.pct>=50?'#f59e0b':'#ef4444' }))}
+                data={materialStats.map((m, idx)=>({ label:`M${m.week_number ?? idx+1}`, value:m.completed, color: m.pct>=75?'#16a34a':m.pct>=50?'#f59e0b':'#ef4444' }))}
                 maxVal={totalStudents} height={120}
               />
               <div style={{ fontSize:11, color:'var(--gray-400)', textAlign:'center', marginTop:8 }}>
@@ -340,7 +347,7 @@ export default function DosenAnalytics() {
                     <div style={{ fontSize:10, color:'var(--gray-400)' }}>{st.nim}</div>
                   </div>
                   <div style={{ textAlign:'right' }}>
-                    <div style={{ fontSize:12, fontWeight:700, color: st.score<55?'#dc2626':'var(--gray-700)' }}>
+                    <div style={{ fontSize:12, fontWeight:700, color: st.score<BATAS_LULUS?'#dc2626':'var(--gray-700)' }}>
                       {st.score.toFixed(1)}
                     </div>
                     <div style={{ fontSize:10, color: st.progressPct<50?'#dc2626':'var(--gray-400)' }}>
@@ -388,7 +395,7 @@ export default function DosenAnalytics() {
                         <div style={{ height:'100%', width:`${st.progressPct}%`, background: st.progressPct<50?'#ef4444':'#16a34a', borderRadius:99 }}/>
                       </div>
                     </td>
-                    <td style={{ padding:'9px 14px', fontSize:16, fontWeight:800, color: st.score>=55?'#065f46':'#dc2626' }}>
+                    <td style={{ padding:'9px 14px', fontSize:16, fontWeight:800, color: st.score>=BATAS_LULUS?'#065f46':'#dc2626' }}>
                       {st.score > 0 ? st.score.toFixed(1) : <span style={{ color:'var(--gray-300)', fontSize:12 }}>—</span>}
                     </td>
                     <td style={{ padding:'9px 14px' }}>

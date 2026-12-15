@@ -1,33 +1,36 @@
-import { useState, useEffect } from 'react'
-import { BarChart2, Loader2, Download } from 'lucide-react'
+import { BarChart2, Download } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { supabase } from '@/lib/supabase'
-import { withRetry } from '@/lib/withRetry'
-import toast from 'react-hot-toast'
+import { muatRekapNilai, muatBobot, teksBobot } from '@/lib/nilaiAkhir'
 import { gradeColor, gradeLetter } from './shared'
 import { useKursusDiampu, useDataKursus } from './useDataKursus'
 
 
-// Matriks nilai satu kursus: peserta × (tugas, keaktifan, ujian). Kolom keaktifan diisi dari
-// state di komponen (bisa diedit langsung), lihat `allColumns`.
+// Matriks nilai satu kursus: peserta × (tugas, progres, ujian). Nilai akhir diambil dari server,
+// sama dengan halaman Nilai Akhir dan sertifikat.
 async function muatMatriks(cid) {
-  const [{ data: enrollments }, { data: assignments }, { data: exams }] = await Promise.all([
+  const [enrRes, tugasRes, ujianRes, rekap, bobot] = await Promise.all([
     supabase.from('enrollments')
-      .select('student:profiles!student_id(id, full_name, nim)').eq('course_id', cid),
+      .select('student:profiles!student_id(id, full_name, nim)').eq('course_id', cid).eq('status', 'approved'),
     supabase.from('assignments')
       .select('id, title, max_score, submissions(student_id, grade, status)')
       .eq('course_id', cid).order('created_at'),
     supabase.from('exams')
       .select('id, title, type, exam_mode, exam_answers(student_id, score, submitted_at)')
       .eq('course_id', cid).eq('is_published', true).order('start_at'),
+    muatRekapNilai(cid),
+    muatBobot(cid),
   ])
+  for (const r of [enrRes, tugasRes, ujianRes]) if (r.error) throw r.error
+  const enrollments = enrRes.data, assignments = tugasRes.data, exams = ujianRes.data
 
-  // Sama dengan halaman Nilai Akhir: semua pendaftar kursus, urut nama.
+  // Peserta yang pendaftarannya disetujui, urut nama.
   const students = (enrollments || []).map(e => e.student).filter(Boolean)
     .sort((x, y) => (x.full_name || '').localeCompare(y.full_name || '', 'id'))
 
   const tugasCols = (assignments || []).map(a => ({
     key: 'tugas_' + a.id, label: a.title, max: a.max_score, kind: 'tugas',
-    dataByStudent: Object.fromEntries((a.submissions || []).map(s => [s.student_id, s.grade]))
+    dataByStudent: Object.fromEntries((a.submissions || []).filter(s => s.status === 'graded').map(s => [s.student_id, s.grade]))
   }))
   const ujianCols = (exams || []).map(e => {
     const byStudent = {}
@@ -37,9 +40,12 @@ async function muatMatriks(cid) {
     })
     return { key: 'ujian_' + e.id, label: e.title, kind: 'ujian', max: 100, dataByStudent: byStudent }
   })
-  const keaktifanCol = { key: 'keaktifan', label: 'Keaktifan', max: 100, kind: 'keaktifan', dataByStudent: {} }
+  const progresCol = {
+    key: 'progres', label: 'Progres belajar', max: 100, kind: 'progres',
+    dataByStudent: Object.fromEntries(Object.values(rekap).map(r => [r.student_id, r.progres])),
+  }
 
-  return { students, tugasCols, keaktifanCol, ujianCols }
+  return { students, kolom: [...tugasCols, progresCol, ...ujianCols], rekap, bobot }
 }
 
 export default function RekapTab({ userId }) {
@@ -47,87 +53,15 @@ export default function RekapTab({ userId }) {
   const rekap = useDataKursus(courseId, muatMatriks)
   const matrix = rekap.loading ? null : rekap.data
   const loading = rekap.loading
-  const [weights,     setWeights]     = useState({})
-  const [showConfig,  setShowConfig]  = useState(false)
-  const [savingCfg,   setSavingCfg]   = useState(false)
-  const [keaktifan,   setKeaktifan]   = useState({})   // { studentId: score }
-  const [editCell,    setEditCell]    = useState(null)  // studentId being edited
-  const [editVal,     setEditVal]     = useState('')
-
-  // Bobot nilai dan skor keaktifan kursus terpilih (keduanya bisa diedit instruktur).
-  useEffect(() => {
-    if (!courseId) return undefined
-    let batal = false
-    supabase.from('course_grading_config')
-      .select('config').eq('course_id', courseId).eq('dosen_id', userId).maybeSingle()
-      .then(({ data }) => { if (!batal) setWeights(data?.config || {}) })
-    supabase.from('student_keaktifan')
-      .select('student_id, score').eq('course_id', courseId)
-      .then(({ data }) => {
-        if (batal) return
-        const map = {}
-        ;(data || []).forEach(r => { map[r.student_id] = r.score })
-        setKeaktifan(map)
-      })
-    return () => { batal = true }
-  }, [courseId, userId])
-
-  async function saveKeaktifan(studentId, score) {
-    const val = score === '' || score === null ? null : Number(score)
-    const { error } = await withRetry(() =>
-      supabase.from('student_keaktifan')
-        .upsert({ course_id: courseId, student_id: studentId, dosen_id: userId, score: val },
-                 { onConflict: 'course_id,student_id' })
-    )
-    if (!error) setKeaktifan(p => ({ ...p, [studentId]: val }))
-    else toast.error('Gagal simpan keaktifan')
-  }
-
-  async function saveWeightConfig() {
-    setSavingCfg(true)
-    const { error } = await withRetry(() =>
-      supabase.from('course_grading_config')
-        .upsert({ course_id: courseId, dosen_id: userId, config: weights }, { onConflict: 'course_id,dosen_id' })
-    )
-    if (error) toast.error('Gagal menyimpan bobot')
-    else toast.success('Konfigurasi bobot disimpan')
-    setSavingCfg(false)
-  }
-
-  // Compute weighted final score
-  function finalScore(scores, cols) {
-    const totalWeight = cols.reduce((s, c) => s + (Number(weights[c.key]) || 0), 0)
-    if (totalWeight === 0) {
-      // Fallback: simple average
-      const nums = scores.filter(v => v !== undefined && v !== null)
-      return nums.length ? nums.reduce((a, b) => a + Number(b), 0) / nums.length : null
-    }
-    let weighted = 0, usedWeight = 0
-    cols.forEach((c, i) => {
-      const w = Number(weights[c.key]) || 0
-      const v = scores[i]
-      if (w > 0 && v !== undefined && v !== null) {
-        // Normalize score to 0-100 based on max
-        weighted += (Number(v) / c.max * 100) * (w / totalWeight)
-        usedWeight += w
-      }
-    })
-    return usedWeight > 0 ? weighted : null
-  }
 
   function exportCSV() {
     if (!matrix) return
-    const { students } = matrix
-    const cols = allColumns
-    const header = ['NIM','Nama', ...cols.map(c => `"${c.label}"`), 'Nilai Akhir','Grade'].join(',')
+    const { students, kolom, rekap } = matrix
+    const kutip = v => `"${String(v ?? '').replace(/"/g, '""')}"`
+    const header = ['NIM','Nama', ...kolom.map(c => kutip(c.label)), 'Nilai Akhir','Grade'].join(',')
     const rows = students.map(s => {
-      const scores = cols.map(c => {
-        const v = c.kind === 'keaktifan' ? (keaktifan[s.id] ?? '') : (c.dataByStudent[s.id] ?? '')
-        return v
-      })
-      const final = finalScore(scores, cols)
-      const grade = final !== null ? gradeLetter(final) : ''
-      return [s.nim||'', `"${s.full_name||''}"`, ...scores, final !== null ? final.toFixed(1) : '', grade].join(',')
+      const r = rekap[s.id]
+      return [s.nim||'', kutip(s.full_name), ...kolom.map(c => c.dataByStudent[s.id] ?? ''), r?.nilai ?? '', r?.huruf ?? ''].join(',')
     })
     const csv  = [header, ...rows].join('\n')
     const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
@@ -138,16 +72,7 @@ export default function RekapTab({ userId }) {
     URL.revokeObjectURL(url)
   }
 
-  // Build full column list with live keaktifan data merged in
-  const allColumns = matrix ? [
-    ...matrix.tugasCols,
-    { ...matrix.keaktifanCol, dataByStudent: keaktifan },
-    ...matrix.ujianCols,
-  ] : []
-
-  const { students = [] } = matrix || {}
-  const totalW    = allColumns.reduce((s, c) => s + (Number(weights[c.key]) || 0), 0)
-  const hasWeights = totalW > 0
+  const { students = [], kolom = [], rekap: nilaiPeserta = {}, bobot } = matrix || {}
 
   return (
     <div>
@@ -156,59 +81,21 @@ export default function RekapTab({ userId }) {
         <select className="input" style={{ maxWidth:300 }} value={courseId} onChange={e => setCourseId(e.target.value)}>
           {courses.map(c => <option key={c.id} value={c.id}>{c.code} – {c.name}</option>)}
         </select>
-        <button className="btn btn-secondary btn-sm" onClick={() => setShowConfig(v => !v)}
-          style={{ display:'flex', alignItems:'center', gap:6 }}>
-          ⚖ {showConfig ? 'Tutup' : 'Atur Bobot Nilai'}
-          {hasWeights && <span style={{ fontSize:10, background:'var(--indigo-600)', color:'#fff', padding:'1px 6px', borderRadius:99 }}>{totalW}%</span>}
-        </button>
         <button className="btn btn-secondary btn-sm" onClick={exportCSV} disabled={!matrix||loading}
           style={{ display:'flex', alignItems:'center', gap:6 }}>
           <Download size={14}/> Ekspor CSV
         </button>
       </div>
 
-      {/* Weight config panel */}
-      {showConfig && matrix && (
-        <div style={{ background:'#fafafa', border:'1px solid var(--gray-200)', borderRadius:10, padding:16, marginBottom:20 }}>
-          <div style={{ fontWeight:700, fontSize:13, marginBottom:12, color:'var(--gray-800)' }}>
-            ⚖ Konfigurasi Bobot Nilai Akhir
-            <span style={{ fontSize:11, fontWeight:400, color:'var(--gray-400)', marginLeft:8 }}>
-              Total bobot: <span style={{ color: Math.abs(totalW-100)<0.01?'#16a34a':'#dc2626', fontWeight:700 }}>{totalW.toFixed(0)}%</span> (idealnya 100%)
-            </span>
-          </div>
-          <div style={{ display:'grid', gridTemplateColumns:'repeat(auto-fill, minmax(220px,1fr))', gap:10, marginBottom:14 }}>
-            {allColumns.map(c => (
-              <div key={c.key} style={{ display:'flex', alignItems:'center', gap:8, background:'#fff', border:'1px solid var(--gray-200)', borderRadius:8, padding:'8px 10px' }}>
-                <div style={{ flex:1, minWidth:0 }}>
-                  <div style={{ fontSize:11, fontWeight:600, color:'var(--gray-700)', overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{c.label}</div>
-                  <div style={{ fontSize:10, color:'var(--gray-400)' }}>
-                    {c.kind==='tugas'?'Tugas':c.kind==='keaktifan'?'Keaktifan':'Ujian'}
-                  </div>
-                </div>
-                <div style={{ display:'flex', alignItems:'center', gap:4 }}>
-                  <input type="number" min={0} max={100}
-                    className="input" style={{ width:64, textAlign:'center', padding:'4px 6px', fontWeight:700 }}
-                    value={weights[c.key] ?? ''}
-                    placeholder="0"
-                    onChange={e => setWeights(p => ({ ...p, [c.key]: e.target.value === '' ? 0 : Number(e.target.value) }))}/>
-                  <span style={{ fontSize:12, color:'var(--gray-400)', fontWeight:600 }}>%</span>
-                </div>
-              </div>
-            ))}
-          </div>
-          <div style={{ display:'flex', gap:8 }}>
-            <button className="btn btn-primary btn-sm" onClick={saveWeightConfig} disabled={savingCfg}>
-              {savingCfg ? <Loader2 size={13} style={{ animation:'spin .7s linear infinite' }}/> : '💾'}
-              Simpan Bobot
-            </button>
-            <button className="btn btn-ghost btn-sm" onClick={() => {
-              const equal = Math.floor(100 / allColumns.length)
-              const newW = {}
-              allColumns.forEach((c, i) => { newW[c.key] = i === allColumns.length-1 ? 100 - equal*(allColumns.length-1) : equal })
-              setWeights(newW)
-            }}>Rata Sama</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => setWeights({})}>Reset</button>
-          </div>
+      {bobot && (
+        <p style={{ margin:'0 0 14px', fontSize:12, color:'var(--gray-500)' }}>
+          Nilai akhir: {teksBobot(bobot)}. Ubah bobot di halaman <Link to="/nilai-akhir">Nilai Akhir</Link>.
+        </p>
+      )}
+      {!loading && rekap.galat && (
+        <div role="alert" className="card" style={{ padding:20, fontSize:13, color:'#b91c1c' }}>
+          Rekap gagal dimuat.{' '}
+          <button type="button" className="btn btn-secondary btn-sm" onClick={rekap.muatUlang}>Coba lagi</button>
         </div>
       )}
 
@@ -227,19 +114,17 @@ export default function RekapTab({ userId }) {
                 <thead>
                   <tr style={{ background:'var(--gray-50)' }}>
                     <th style={{ padding:'10px 14px', textAlign:'left', fontWeight:700, color:'var(--gray-500)', borderBottom:'1px solid var(--gray-200)', position:'sticky', left:0, background:'var(--gray-50)', whiteSpace:'nowrap', minWidth:170 }}>Mahasiswa</th>
-                    {allColumns.map(c => (
+                    {kolom.map(c => (
                       <th key={c.key} style={{
                         padding:'10px 10px', textAlign:'center', fontWeight:700, color:'var(--gray-500)',
                         borderBottom:'1px solid var(--gray-200)', whiteSpace:'nowrap',
-                        background: c.kind==='keaktifan' ? '#fefce8' : 'var(--gray-50)'
+                        background: 'var(--gray-50)'
                       }}>
                         <div style={{ fontSize:11 }}>
                           {c.label}
-                          {c.kind==='keaktifan' && <span style={{ fontSize:9, marginLeft:4 }}>✏</span>}
                         </div>
                         <div style={{ fontSize:9, fontWeight:500, color:'var(--gray-400)', marginTop:1 }}>
-                          {c.kind==='tugas'?'Tugas':c.kind==='keaktifan'?'Manual':'Ujian'}
-                          {weights[c.key] ? <span style={{ color:'var(--indigo-600)', fontWeight:700 }}> · {weights[c.key]}%</span> : null}
+                          {c.kind==='tugas'?'Tugas':c.kind==='progres'?'Otomatis':'Ujian'}
                         </div>
                       </th>
                     ))}
@@ -253,11 +138,8 @@ export default function RekapTab({ userId }) {
                 </thead>
                 <tbody>
                   {students.map((s, si) => {
-                    const scores = allColumns.map(c =>
-                      c.kind === 'keaktifan' ? keaktifan[s.id] : c.dataByStudent[s.id]
-                    )
-                    const final  = finalScore(scores, allColumns)
-                    const fStr   = final !== null ? final.toFixed(1) : null
+                    const final  = nilaiPeserta[s.id]?.nilai ?? null
+                    const fStr   = final !== null ? Number(final).toFixed(1) : null
                     const grade  = gradeLetter(final)
                     const rowBg  = si%2===0 ? '#fff' : 'var(--gray-50)'
                     return (
@@ -266,32 +148,8 @@ export default function RekapTab({ userId }) {
                           <div style={{ fontWeight:600, color:'var(--gray-800)' }}>{s.full_name}</div>
                           <div style={{ fontSize:10, color:'var(--gray-400)', marginTop:1 }}>{s.nim}</div>
                         </td>
-                        {allColumns.map((c, ci) => {
-                          const v = scores[ci]
-                          // Keaktifan: inline editable cell
-                          if (c.kind === 'keaktifan') {
-                            const isEditing = editCell === s.id
-                            return (
-                              <td key={ci} style={{ padding:'6px 8px', textAlign:'center', borderBottom:'1px solid var(--gray-100)', background: si%2===0?'#fefce8':'#fef9c3', cursor:'pointer' }}
-                                onClick={() => { if (!isEditing) { setEditCell(s.id); setEditVal(v ?? '') } }}>
-                                {isEditing ? (
-                                  <input
-                                    autoFocus
-                                    type="number" min={0} max={100}
-                                    style={{ width:60, textAlign:'center', border:'1px solid var(--indigo-500)', borderRadius:6, padding:'3px 4px', fontSize:12, fontWeight:700, outline:'none' }}
-                                    value={editVal}
-                                    onChange={e => setEditVal(e.target.value)}
-                                    onBlur={() => { saveKeaktifan(s.id, editVal); setEditCell(null) }}
-                                    onKeyDown={e => { if (e.key==='Enter') { saveKeaktifan(s.id, editVal); setEditCell(null) } if (e.key==='Escape') setEditCell(null) }}
-                                  />
-                                ) : (
-                                  v !== undefined && v !== null
-                                    ? <span style={{ fontWeight:700, color: gradeColor(Number(v)) }}>{v}</span>
-                                    : <span style={{ color:'var(--gray-300)', fontSize:11 }}>klik isi</span>
-                                )}
-                              </td>
-                            )
-                          }
+                        {kolom.map((c, ci) => {
+                          const v = c.dataByStudent[s.id]
                           return (
                             <td key={ci} style={{ padding:'10px', textAlign:'center', borderBottom:'1px solid var(--gray-100)' }}>
                               {v !== undefined && v !== null
@@ -329,8 +187,7 @@ export default function RekapTab({ userId }) {
             <span style={{ color:'#f97316', fontWeight:700 }}>■ CD 55–59</span>
             <span style={{ color:'#dc2626', fontWeight:700 }}>■ D 45–54</span>
             <span style={{ color:'#991b1b', fontWeight:700 }}>■ E &lt;45</span>
-            <span>· – = Belum mengumpulkan</span>
-            {!hasWeights && <span style={{ color:'#ca8a04' }}>⚠ Belum ada bobot → rata-rata sederhana</span>}
+            <span>· – = belum dikerjakan atau belum dinilai (dihitung 0)</span>
           </div>
         </>
       )}

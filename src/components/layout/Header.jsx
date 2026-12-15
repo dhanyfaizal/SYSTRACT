@@ -97,7 +97,7 @@ export default function HeaderActions() {
         // 4. Dosen: submission belum dinilai
         role === 'dosen'
           ? supabase.from('submissions')
-              .select('id, submitted_at, student:profiles(full_name), assignment:assignments!inner(title, course:courses!inner(dosen_id))')
+              .select('id, submitted_at, student:profiles!student_id(full_name), assignment:assignments!inner(title, course:courses!inner(dosen_id))')
               .eq('assignment.course.dosen_id', user.id)
               .is('grade', null)
               .order('submitted_at', { ascending: false })

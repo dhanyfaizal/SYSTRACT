@@ -1,9 +1,9 @@
 // Sertifikat SYSTRACT — desain B (Modern Minimal, ornamen cincin).
 // Ukuran tetap A4 lanskap 1123 × 794 px (= 297 × 210 mm pada 96 dpi), dipakai apa adanya
 // untuk cetak & PDF; di layar diperkecil oleh SkalaHalaman.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { formatJam } from '@/lib/bebanBelajar'
-import { ukuranRincian } from '@/lib/sertifikat'
+import { paskanRincian, rapikanTopik } from '@/lib/sertifikat'
 
 export const LEBAR = 1123
 export const TINGGI = 794
@@ -132,12 +132,25 @@ export function SertifikatDepan({ nama, kursus, kompetensi = [], skor, terbit, t
 /** Sisi belakang: rincian modul, topik, dan jam. */
 export function SertifikatBelakang({ totalMenit, sksSetara, rincian = [], qr, nomor }) {
   const baris = Array.isArray(rincian) ? rincian : []
-  const u = ukuranRincian(baris)
+  const isiRef = useRef(null)
+  const pad = 'var(--r-pad, 9px) 14px'
+  // Ukur ulang saat isi berubah, saat huruf selesai dimuat, dan saat tampil dari keadaan tersembunyi.
+  useLayoutEffect(() => {
+    const el = isiRef.current
+    if (!el) return undefined
+    let aktif = true
+    const paskan = () => { if (aktif) paskanRincian(el) }
+    paskan()
+    document.fonts?.ready.then(paskan)
+    const ro = new ResizeObserver(paskan)
+    ro.observe(el)
+    return () => { aktif = false; ro.disconnect() }
+  }, [rincian])
   return (
     <div className="printable-transcript" style={{ width: LEBAR, height: TINGGI, boxSizing: 'border-box', display: 'flex', background: '#fff', fontFamily: FONT, color: '#0f172a', fontFeatureSettings: "'tnum' 1", position: 'relative', overflow: 'hidden' }}>
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
         <PolaCincin id="pola-belakang" garis="#1e3a8a" latar="#ffffff" opacity={0.06} width={LEBAR - 88} height={TINGGI} />
-        <div style={{ position: 'relative', height: '100%', boxSizing: 'border-box', padding: '40px 56px 34px 64px', display: 'flex', flexDirection: 'column' }}>
+        <div ref={isiRef} style={{ position: 'relative', height: '100%', boxSizing: 'border-box', padding: '30px 40px 26px 44px', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
               <div style={{ width: 40, height: 4, background: AKSEN }} />
@@ -146,8 +159,8 @@ export function SertifikatBelakang({ totalMenit, sksSetara, rincian = [], qr, no
             <Logo besar={46} />
           </div>
 
-          <div style={{ marginTop: 18, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 2px rgba(15,23,42,.06)' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '44px 230px minmax(0,1fr) 64px', background: NAVY, color: '#fff', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.2 }}>
+          <div style={{ marginTop: 14, flexShrink: 0, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 2px rgba(15,23,42,.06)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '44px 212px minmax(0,1fr) 64px', background: NAVY, color: '#fff', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.2 }}>
               <p style={{ margin: 0, padding: '10px 14px' }}>No</p>
               <p style={{ margin: 0, padding: '10px 14px' }}>Modul</p>
               <p style={{ margin: 0, padding: '10px 14px' }}>Topik materi</p>
@@ -157,14 +170,16 @@ export function SertifikatBelakang({ totalMenit, sksSetara, rincian = [], qr, no
               <p style={{ margin: 0, padding: '16px 14px', fontSize: 13, color: '#475569' }}>Rincian belum tersedia untuk sertifikat ini.</p>
             )}
             {baris.map((b, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '44px 230px minmax(0,1fr) 64px', borderTop: '1px solid #e2e8f0', background: i % 2 ? '#f8fafc' : '#fff' }}>
-                <p style={{ margin: 0, padding: u.pad, fontSize: 12, color: '#475569', fontWeight: 600 }}>{i + 1}</p>
-                <div style={{ padding: u.pad }}>
-                  <p style={{ margin: 0, fontSize: u.judul, fontWeight: 700, lineHeight: 1.3 }}>{b.nama}</p>
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '44px 212px minmax(0,1fr) 64px', borderTop: '1px solid #e2e8f0', background: i % 2 ? '#f8fafc' : '#fff' }}>
+                <p style={{ margin: 0, padding: pad, fontSize: 12, color: '#475569', fontWeight: 600 }}>{i + 1}</p>
+                <div style={{ padding: pad }}>
+                  <p style={{ margin: 0, fontSize: 'var(--r-judul, 13px)', fontWeight: 700, lineHeight: 1.3 }}>{b.nama}</p>
                   <p style={{ margin: '2px 0 0', fontSize: 10.5, color: '#475569' }}>{b.keterangan}</p>
                 </div>
-                <p style={{ margin: 0, padding: u.pad, fontSize: u.topik, lineHeight: 1.45, color: '#334155', ...(u.batasBaris ? { display: '-webkit-box', WebkitLineClamp: u.batasBaris, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : {}) }}>{b.topik}</p>
-                <p style={{ margin: 0, padding: u.pad, fontSize: 13.5, fontWeight: 700, textAlign: 'right' }}>{formatJam(b.menit)}</p>
+                <div style={{ padding: pad }}>
+                  <p style={{ margin: 0, fontSize: 'var(--r-topik, 11.5px)', lineHeight: 1.4, color: '#334155', display: '-webkit-box', WebkitLineClamp: 'var(--r-baris, none)', WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{rapikanTopik(b.topik)}</p>
+                </div>
+                <p style={{ margin: 0, padding: pad, fontSize: 13.5, fontWeight: 700, textAlign: 'right' }}>{formatJam(b.menit)}</p>
               </div>
             ))}
             <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 64px', borderTop: `2px solid ${NAVY}`, background: '#f8fafc' }}>
