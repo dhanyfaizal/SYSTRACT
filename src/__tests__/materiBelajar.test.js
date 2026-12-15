@@ -13,3 +13,19 @@ describe('materiPunyaIsi (sama dengan aturan ajukan_sertifikat)', () => {
     expect(materiPunyaIsi({ attachments: [], webslide_content: { slides: [] } })).toBe(true)
   })
 })
+
+import { ukuranRincian } from '@/lib/sertifikat'
+
+describe('ukuranRincian (sertifikat belakang muat satu halaman)', () => {
+  const baris = (n, panjang) => Array.from({ length: n }, () => ({ topik: 'x'.repeat(panjang) }))
+  it('isi pendek memakai huruf terbesar', () => {
+    expect(ukuranRincian(baris(6, 150)).topik).toBe(12.5)
+  })
+  it('makin panjang makin kecil, tidak pernah di bawah 9,5', () => {
+    expect(ukuranRincian(baris(8, 250)).topik).toBe(11.5)
+    expect(ukuranRincian(baris(8, 380)).topik).toBe(10.5)
+    expect(ukuranRincian(baris(12, 500))).toMatchObject({ topik: 9.5, batasBaris: 4 })
+    expect(ukuranRincian(baris(8, 250)).batasBaris).toBeUndefined()
+    expect(ukuranRincian(null).topik).toBe(12.5)
+  })
+})

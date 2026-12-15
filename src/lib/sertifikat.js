@@ -44,3 +44,17 @@ export async function unduhSertifikatPdf(container, namaFile) {
   pdf.setProperties({ title: namaFile.replace(/\.pdf$/i, ''), creator: 'SYSTRACT' })
   pdf.save(namaFile)
 }
+
+/**
+ * Ukuran huruf topik agar seluruh rincian muat satu halaman A4 tanpa memotong topik.
+ * Nama kursus, peserta, nomor, dan tanggal sudah ada di halaman depan, jadi tidak diulang di sini.
+ */
+export function ukuranRincian(rincian = []) {
+  const baris = Array.isArray(rincian) ? rincian : []
+  const huruf = baris.reduce((n, b) => n + String(b?.topik || '').length, 0)
+  if (baris.length <= 6 && huruf <= 1400) return { topik: 12.5, pad: '11px 14px', judul: 13.5 }
+  if (baris.length <= 9 && huruf <= 2200) return { topik: 11.5, pad: '9px 14px', judul: 13 }
+  if (huruf <= 3200) return { topik: 10.5, pad: '7px 12px', judul: 12 }
+  // Sangat panjang: batasi 4 baris per topik agar halaman tidak tumpah.
+  return { topik: 9.5, pad: '6px 12px', judul: 11.5, batasBaris: 4 }
+}

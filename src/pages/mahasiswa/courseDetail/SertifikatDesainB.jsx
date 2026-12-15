@@ -3,6 +3,7 @@
 // untuk cetak & PDF; di layar diperkecil oleh SkalaHalaman.
 import { useEffect, useRef, useState } from 'react'
 import { formatJam } from '@/lib/bebanBelajar'
+import { ukuranRincian } from '@/lib/sertifikat'
 
 export const LEBAR = 1123
 export const TINGGI = 794
@@ -129,62 +130,55 @@ export function SertifikatDepan({ nama, kursus, kompetensi = [], skor, terbit, t
 }
 
 /** Sisi belakang: rincian modul, topik, dan jam. */
-export function SertifikatBelakang({ nama, kursus, nomor, terbit, totalMenit, sksSetara, rincian = [], qr }) {
+export function SertifikatBelakang({ totalMenit, sksSetara, rincian = [], qr, nomor }) {
   const baris = Array.isArray(rincian) ? rincian : []
-  const padat = baris.length > 7
+  const u = ukuranRincian(baris)
   return (
     <div className="printable-transcript" style={{ width: LEBAR, height: TINGGI, boxSizing: 'border-box', display: 'flex', background: '#fff', fontFamily: FONT, color: '#0f172a', fontFeatureSettings: "'tnum' 1", position: 'relative', overflow: 'hidden' }}>
       <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>
         <PolaCincin id="pola-belakang" garis="#1e3a8a" latar="#ffffff" opacity={0.06} width={LEBAR - 88} height={TINGGI} />
-        <div style={{ position: 'relative', height: '100%', boxSizing: 'border-box', padding: '48px 64px 40px 72px', display: 'flex', flexDirection: 'column' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-            <div>
+        <div style={{ position: 'relative', height: '100%', boxSizing: 'border-box', padding: '40px 56px 34px 64px', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+              <div style={{ width: 40, height: 4, background: AKSEN }} />
               <p style={{ margin: 0, fontSize: 13, fontWeight: 700, letterSpacing: 3, textTransform: 'uppercase', color: '#475569' }}>Rincian Program Pelatihan</p>
-              <div style={{ width: 48, height: 4, background: AKSEN, marginTop: 12 }} />
-              <p style={{ margin: '18px 0 0', fontSize: 26, fontWeight: 800, letterSpacing: -0.5 }}>{kursus}</p>
             </div>
-            <Logo besar={50} />
+            <Logo besar={46} />
           </div>
 
-          <div style={{ marginTop: 18, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 24, maxWidth: 780 }}>
-            <div><p style={label}>Nama peserta</p><p style={{ margin: '4px 0 0', fontSize: 16, fontWeight: 700 }}>{nama}</p></div>
-            <div><p style={label}>Nomor sertifikat</p><p style={{ margin: '4px 0 0', fontSize: 15, fontWeight: 700, fontFamily: MONO }}>{nomor || '—'}</p></div>
-            <div><p style={label}>Diterbitkan</p><p style={{ margin: '4px 0 0', fontSize: 16, fontWeight: 700 }}>{tanggal(terbit)}</p></div>
-          </div>
-
-          <div style={{ marginTop: 20, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 2px rgba(15,23,42,.06)' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '48px 250px minmax(0,1fr) 84px', background: NAVY, color: '#fff', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.2 }}>
-              <p style={{ margin: 0, padding: '11px 14px' }}>No</p>
-              <p style={{ margin: 0, padding: '11px 14px' }}>Modul</p>
-              <p style={{ margin: 0, padding: '11px 14px' }}>Topik materi</p>
-              <p style={{ margin: 0, padding: '11px 14px', textAlign: 'right' }}>Jam</p>
+          <div style={{ marginTop: 18, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 2px rgba(15,23,42,.06)' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '44px 230px minmax(0,1fr) 64px', background: NAVY, color: '#fff', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 1.2 }}>
+              <p style={{ margin: 0, padding: '10px 14px' }}>No</p>
+              <p style={{ margin: 0, padding: '10px 14px' }}>Modul</p>
+              <p style={{ margin: 0, padding: '10px 14px' }}>Topik materi</p>
+              <p style={{ margin: 0, padding: '10px 14px', textAlign: 'right' }}>Jam</p>
             </div>
             {baris.length === 0 && (
               <p style={{ margin: 0, padding: '16px 14px', fontSize: 13, color: '#475569' }}>Rincian belum tersedia untuk sertifikat ini.</p>
             )}
             {baris.map((b, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '48px 250px minmax(0,1fr) 84px', borderTop: '1px solid #e2e8f0', background: i % 2 ? '#f8fafc' : '#fff' }}>
-                <p style={{ margin: 0, padding: padat ? '8px 14px' : '11px 14px', fontSize: 13, color: '#475569', fontWeight: 600 }}>{i + 1}</p>
-                <div style={{ padding: padat ? '8px 14px' : '11px 14px' }}>
-                  <p style={{ margin: 0, fontSize: 13, fontWeight: 700 }}>{b.nama}</p>
-                  <p style={{ margin: '2px 0 0', fontSize: 11, color: '#475569' }}>{b.keterangan}</p>
+              <div key={i} style={{ display: 'grid', gridTemplateColumns: '44px 230px minmax(0,1fr) 64px', borderTop: '1px solid #e2e8f0', background: i % 2 ? '#f8fafc' : '#fff' }}>
+                <p style={{ margin: 0, padding: u.pad, fontSize: 12, color: '#475569', fontWeight: 600 }}>{i + 1}</p>
+                <div style={{ padding: u.pad }}>
+                  <p style={{ margin: 0, fontSize: u.judul, fontWeight: 700, lineHeight: 1.3 }}>{b.nama}</p>
+                  <p style={{ margin: '2px 0 0', fontSize: 10.5, color: '#475569' }}>{b.keterangan}</p>
                 </div>
-                <p style={{ margin: 0, padding: padat ? '8px 14px' : '11px 14px', fontSize: 12, lineHeight: 1.45, color: '#334155', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{b.topik}</p>
-                <p style={{ margin: 0, padding: padat ? '8px 14px' : '11px 14px', fontSize: 14, fontWeight: 700, textAlign: 'right' }}>{formatJam(b.menit)}</p>
+                <p style={{ margin: 0, padding: u.pad, fontSize: u.topik, lineHeight: 1.45, color: '#334155', ...(u.batasBaris ? { display: '-webkit-box', WebkitLineClamp: u.batasBaris, WebkitBoxOrient: 'vertical', overflow: 'hidden' } : {}) }}>{b.topik}</p>
+                <p style={{ margin: 0, padding: u.pad, fontSize: 13.5, fontWeight: 700, textAlign: 'right' }}>{formatJam(b.menit)}</p>
               </div>
             ))}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 84px', borderTop: `2px solid ${NAVY}`, background: '#f8fafc' }}>
-              <p style={{ margin: 0, padding: '11px 14px', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, textAlign: 'right' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 64px', borderTop: `2px solid ${NAVY}`, background: '#f8fafc' }}>
+              <p style={{ margin: 0, padding: '10px 14px', fontSize: 12, fontWeight: 800, textTransform: 'uppercase', letterSpacing: 1.2, textAlign: 'right' }}>
                 Total jam pelatihan{sksSetara > 0 ? ` · setara ${sksSetara} SKS` : ''}
               </p>
-              <p style={{ margin: 0, padding: '11px 14px', fontSize: 15, fontWeight: 800, textAlign: 'right' }}>{formatJam(totalMenit)}</p>
+              <p style={{ margin: 0, padding: '10px 14px', fontSize: 15, fontWeight: 800, textAlign: 'right' }}>{formatJam(totalMenit)}</p>
             </div>
           </div>
 
-          <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 32, paddingTop: 16 }}>
-            <p style={{ margin: 0, fontSize: 11, lineHeight: 1.6, color: '#475569', maxWidth: 580 }}>
-              Rincian ini merupakan bagian tidak terpisahkan dari Sertifikat Kompetensi nomor {nomor || '—'}. Jam belajar mencakup
-              video, bacaan, praktik, forum diskusi, tugas, kuis, dan evaluasi. 1 SKS = 45 jam belajar (Permendikbudristek No. 53 Tahun 2023).
+          <div style={{ marginTop: 'auto', display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 32, paddingTop: 14 }}>
+            <p style={{ margin: 0, fontSize: 10.5, lineHeight: 1.6, color: '#475569', maxWidth: 600 }}>
+              Halaman ini bagian tidak terpisahkan dari sertifikat kompetensi pada halaman depan. Jam belajar mencakup video,
+              bacaan, praktik, forum diskusi, tugas, kuis, dan evaluasi. 1 SKS = 45 jam belajar (Permendikbudristek No. 53 Tahun 2023).
             </p>
             <KartuQr qr={qr} nomor={nomor} kecil />
           </div>
