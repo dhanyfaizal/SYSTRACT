@@ -37,7 +37,8 @@
 | `20261112200000_sertifikat_rincian_jam.sql` | Jam belajar, setara SKS & rincian modul dibekukan di sertifikat saat terbit; verifikasi publik memuat jam & SKS | 2026-11-12 |
 | `20261112230000_kompetensi_singkat.sql` | Kompetensi singkat per kursus, dibekukan ke sertifikat & dikembalikan verifikasi publik | 2026-11-12 |
 | `20261113090000_progres_materi_server.sql` | Progres materi SPA di server: jawaban soal video/latihan dinilai server, detik baca dibatasi waktu nyata, "Tandai Selesai" memeriksa syarat, laporan progres untuk pengampu | belum |
-| `20261215090000_nilai_akhir_satu_rumus.sql` | Nilai Akhir dihitung server (skor ujian terbaik, progres otomatis, batas lulus 70) dan dipakai Nilai Akhir, Rekap, serta sertifikat; sertifikat hanya terbit bila syarat lengkap; RPC `perbarui_nilai_sertifikat` | belum |
+| `20261215090000_nilai_akhir_satu_rumus.sql` | Nilai Akhir dihitung server (skor ujian terbaik, progres otomatis, batas lulus 70) dan dipakai Nilai Akhir, Rekap, serta sertifikat; sertifikat hanya terbit bila syarat lengkap; RPC `perbarui_nilai_sertifikat` | 2026-12-15 |
+| `20261215120000_jam_evaluasi_dari_ujian.sql` | Jam evaluasi dihitung dari ujian UTS/UAS; materi pertemuan 8/16 tanpa isi tidak dihitung lagi | belum |
 
 Uji otomatis: `bash supabase/tests/terapkan_semua.sh` (butuh `psql` dan variabel `PG*`) membangun
 database dari nol, menerapkan semua migrasi dua kali, lalu menjalankan audit. CI menjalankannya di tiap push.

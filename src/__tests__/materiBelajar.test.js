@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { materiPunyaIsi } from '@/lib/materiBelajar'
+import { materiPunyaIsi, digantiUjian } from '@/lib/materiBelajar'
 
 describe('materiPunyaIsi (sama dengan aturan ajukan_sertifikat)', () => {
   it('materi pengganti UTS/UAS tanpa isi tidak dihitung', () => {
@@ -44,5 +44,16 @@ describe('rapikanTopik', () => {
   it('menghapus koma setelah judul yang diakhiri titik', () => {
     expect(rapikanTopik('istilah dasar (error, failure)., Metodologi: model V, model W')).toBe('istilah dasar (error, failure). Metodologi: model V, model W')
     expect(rapikanTopik(null)).toBe('')
+  })
+})
+
+describe('digantiUjian (jam evaluasi tidak dihitung dua kali)', () => {
+  const penanda = { week_number: 8, attachments: [], webview_link: null, webslide_content: null }
+  it('hanya penanda kosong yang ujiannya ada', () => {
+    expect(digantiUjian(penanda, [{ type: 'uts' }])).toBe(true)
+    expect(digantiUjian(penanda, [{ type: 'uas' }])).toBe(false)
+    expect(digantiUjian(penanda, [])).toBe(false)
+    expect(digantiUjian({ ...penanda, webslide_content: { slides: [] } }, [{ type: 'uts' }])).toBe(false)
+    expect(digantiUjian({ ...penanda, week_number: 7 }, [{ type: 'uts' }])).toBe(false)
   })
 })

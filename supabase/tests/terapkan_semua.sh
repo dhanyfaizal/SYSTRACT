@@ -26,6 +26,7 @@ done
 echo "Uji perilaku:"
 psql -v ON_ERROR_STOP=1 -q -f tests/uji_progres_materi.sql
 psql -v ON_ERROR_STOP=1 -q -f tests/uji_nilai_akhir.sql
+psql -v ON_ERROR_STOP=1 -q -f tests/uji_jam_evaluasi.sql
 
 echo "Audit:"
 psql -v ON_ERROR_STOP=1 -At -f scripts/audit_produksi.sql | cut -d'|' -f1

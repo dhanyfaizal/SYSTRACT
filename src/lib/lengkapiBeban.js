@@ -4,6 +4,7 @@
 
 import { totalBaca } from '@/lib/bacaBagian'
 import { urlVideoValid } from '@/lib/sisipSlide'
+import { digantiUjian } from '@/lib/materiBelajar'
 import { tebakJenisMateri, targetMenit } from '@/lib/bebanBelajar'
 
 export const MENIT_MAKS = 6000
@@ -63,6 +64,7 @@ const potong = (t, n) => {
 export function barisAktivitas({ materials = [], assignments = [], exams = [], forums = [] }) {
   const baris = []
   for (const m of materials) {
+    if (digantiUjian(m, exams)) continue // jamnya dihitung dari ujian UTS/UAS
     const auto = estimasiMateri(m)
     const lampiran = m.attachments?.length ? m.attachments : [{ url: m.webview_link, mime: m.mime_type }]
     baris.push({

@@ -8,3 +8,12 @@ export function materiPunyaIsi(m) {
   if (m.webview_link) return true
   return m.webslide_content != null
 }
+
+/**
+ * Penanda pertemuan 8/16 tanpa isi yang jamnya sudah dihitung dari ujian UTS/UAS.
+ * Sama dengan materi_diganti_ujian() di server.
+ */
+export function digantiUjian(m, exams = []) {
+  const jenis = { 8: 'uts', 16: 'uas' }[m?.week_number]
+  return !!jenis && !materiPunyaIsi(m) && exams.some((e) => e.type === jenis)
+}
