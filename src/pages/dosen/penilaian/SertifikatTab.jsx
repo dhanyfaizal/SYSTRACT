@@ -4,6 +4,7 @@ import { supabase } from '@/lib/supabase'
 import toast from 'react-hot-toast'
 import Sk from '@/components/ui/Skeleton'
 import { useKursusDiampu, useDataKursus } from './useDataKursus'
+import { materiPunyaIsi } from '@/lib/materiBelajar'
 
 // Semua data yang dibutuhkan untuk menilai kelayakan sertifikat peserta satu kursus.
 async function muatDataKelas(cid) {
@@ -50,7 +51,11 @@ export default function SertifikatTab({ userId }) {
   const { courses, courseId: selectedCourse, setCourseId: setSelectedCourse, siap } = useKursusDiampu(userId)
   const kelas = useDataKursus(selectedCourse, muatDataKelas)
   const loading = !siap || kelas.loading
-  const { enrollments = [], materials = [], progress = [], assignments = [], submissions = [], exams = [], examAnswers = [] } = kelas.data || {}
+  const { enrollments = [], materials: semuaMateri = [], progress = [], assignments = [], submissions = [], exams = [], examAnswers = [] } = kelas.data || {}
+  // Hanya materi yang dipelajari peserta (sama dengan ruang belajar & syarat sertifikat di server);
+  // pertemuan UTS/UAS dinilai lewat bagian Evaluasi.
+  const materials = semuaMateri.filter(materiPunyaIsi)
+  const idMateri = new Set(materials.map(m => m.id))
   const loadClassData = () => kelas.muatUlang()
 
   const [activeStudent, setActiveStudent] = useState(null)
@@ -168,7 +173,7 @@ export default function SertifikatTab({ userId }) {
                 const sId = e.student_id
                 
                 // Progress counts
-                const matDone = progress.filter(p => p.student_id === sId).length
+                const matDone = progress.filter(p => p.student_id === sId && idMateri.has(p.material_id)).length
                 const matTotal = materials.length
 
                 const examDone = exams.filter(ex => {

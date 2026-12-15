@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Navigate }           from 'react-router-dom'
+import { Navigate, Link }     from 'react-router-dom'
 import { Loader2, LogIn }     from 'lucide-react'
 import { useAuth }            from '@/contexts/auth'
 import toast                  from 'react-hot-toast'
@@ -91,11 +91,14 @@ export default function Login() {
             Gunakan akun Google pribadi atau akun institusi Anda.<br />
             Akun baru otomatis terdaftar sebagai <strong>Mahasiswa</strong>.
           </p>
+          <p style={{ fontSize: 11, color: 'var(--gray-500)', textAlign: 'center', lineHeight: 1.6, marginTop: 8 }}>
+            Dengan masuk, Anda menyetujui <Link to="/privasi" style={{ color: 'var(--indigo-600)', fontWeight: 600 }}>Kebijakan Privasi</Link> SYSTRACT.
+          </p>
         </div>
       </div>
 
       <p style={{ marginTop: 20, fontSize: 11, color: 'var(--gray-400)', zIndex: 1 }}>
-        © {new Date().getFullYear()} STIKOM Yos Sudarso. Hak Cipta Dilindungi.
+        © {new Date().getFullYear()} STIKOM Yos Sudarso. Hak Cipta Dilindungi. · <Link to="/privasi" style={{ color: 'inherit' }}>Kebijakan Privasi</Link>
       </p>
     </div>
   )

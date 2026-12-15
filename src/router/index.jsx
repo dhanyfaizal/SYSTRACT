@@ -46,6 +46,7 @@ const AcademicCalendar = lazy(() => import('@/pages/shared/AcademicCalendar'))
 const ProfilePage = lazy(() => import('@/pages/shared/ProfilePage'))
 const NotFound = lazy(() => import('@/pages/NotFound'))
 const VerifikasiSertifikat = lazy(() => import('@/pages/public/VerifikasiSertifikat'))
+const KebijakanPrivasi = lazy(() => import('@/pages/public/KebijakanPrivasi'))
 const WebSlidePreviewPage = lazy(() => import('@/pages/dosen/WebSlidePreviewPage'))
 
 // ── Protected Route ──────────────────────────────────────────
@@ -129,6 +130,7 @@ export default function AppRouter() {
         {/* Public */}
         <Route path="/login" element={<Login />} />
         <Route path="/verifikasi" element={<VerifikasiSertifikat />} />
+        <Route path="/privasi" element={<KebijakanPrivasi />} />
         <Route path="/verifikasi/:kode" element={<VerifikasiSertifikat />} />
 
         {/* All authenticated users */}
